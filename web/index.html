@@ -16,6 +16,10 @@
     3. Play: goes full screen and tells the game to start (WebStartGate.cs keeps it frozen until then).
   -->
   <style>
+    .menu-prompt { display: none; position: fixed; inset: 0; z-index: 60; align-items: center; justify-content: center; background: rgba(30, 36, 26, 0.55); }
+    .menu-card { background: #fbf4e2; border: 3px solid #5b3d2b; border-radius: 18px; padding: 22px 28px; text-align: center; display: flex; flex-direction: column; gap: 12px; min-width: 240px; }
+    .menu-title { font: 700 22px system-ui, sans-serif; color: #5b3d2b; }
+    .menu-no { font: 700 16px system-ui, sans-serif; color: #5b3d2b; background: none; border: 2px solid #5b3d2b; border-radius: 12px; padding: 10px; }
     .rotate-hint {
       display: none; position: fixed; inset: 0; z-index: 50; flex-direction: column; align-items: center; justify-content: center;
       gap: 18px; background: #2f3b2a; color: #fbf4e2; font: 700 22px system-ui, sans-serif; text-align: center; padding: 24px;
@@ -136,6 +140,13 @@
   </div>
 
   <button class="fullscreen-button" id="fullscreen-button" type="button" title="Full screen">&#x26F6;</button>
+  <div class="menu-prompt" id="menu-prompt">
+    <div class="menu-card">
+      <div class="menu-title">Leave full screen?</div>
+      <button class="play-button menu-yes" id="menu-yes" type="button">Leave full screen</button>
+      <button class="menu-no" id="menu-no" type="button">Keep playing</button>
+    </div>
+  </div>
   <div class="rotate-hint" id="rotate-hint"><div class="rotate-phone">&#128241;</div><div>Turn your phone sideways to play</div></div>
 
   <script>
@@ -195,6 +206,17 @@
       document.getElementById("rotate-hint").style.display = (started && isPhone() && upright) ? "flex" : "none";
     }
     window.addEventListener("resize", updateRotateHint);
+    // the phone's MENU button (from the game): leave full screen?
+    var menuPrompt = document.getElementById("menu-prompt");
+    window.charlieMenuPrompt = function () { menuPrompt.style.display = "flex"; };
+    document.getElementById("menu-yes").addEventListener("click", function () {
+      menuPrompt.style.display = "none";
+      try {
+        if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (e) { }
+    });
+    document.getElementById("menu-no").addEventListener("click", function () { menuPrompt.style.display = "none"; canvas.focus(); });
     window.addEventListener("orientationchange", function () { setTimeout(updateRotateHint, 300); });
     function updateFullscreenButton() {
       fullscreenButton.style.display = (started && canFullscreen() && !isFullscreen()) ? "block" : "none";
