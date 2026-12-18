@@ -16,6 +16,12 @@
     3. Play: goes full screen and tells the game to start (WebStartGate.cs keeps it frozen until then).
   -->
   <style>
+    .rotate-hint {
+      display: none; position: fixed; inset: 0; z-index: 50; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px; background: #2f3b2a; color: #fbf4e2; font: 700 22px system-ui, sans-serif; text-align: center; padding: 24px;
+    }
+    .rotate-phone { font-size: 72px; animation: rotate-phone 1.6s ease-in-out infinite; }
+    @keyframes rotate-phone { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
     :root {
       --sage-top: #d5e2cc;
       --sage-bottom: #a9c09f;
@@ -130,6 +136,7 @@
   </div>
 
   <button class="fullscreen-button" id="fullscreen-button" type="button" title="Full screen">&#x26F6;</button>
+  <div class="rotate-hint" id="rotate-hint"><div class="rotate-phone">&#128241;</div><div>Turn your phone sideways to play</div></div>
 
   <script>
     var canvas = document.getElementById("unity-canvas");
@@ -165,13 +172,30 @@
     function isFullscreen() {
       return !!(document.fullscreenElement || document.webkitFullscreenElement);
     }
+    function isPhone() {
+      return window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    }
+    // phones play sideways: lock the screen to landscape once we're full screen (Android); on phones that
+    // can't lock (iPhone), a "turn your phone sideways" card shows while it's upright
+    function lockLandscape() {
+      try {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {});
+      } catch (e) { }
+    }
     function goFullscreen() {
       var el = document.documentElement;
       try {
         var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
-        if (p && p.catch) p.catch(function () {});
+        if (p && p.then) p.then(lockLandscape).catch(function () {});
+        else lockLandscape();
       } catch (e) { }
     }
+    function updateRotateHint() {
+      var upright = window.innerHeight > window.innerWidth;
+      document.getElementById("rotate-hint").style.display = (started && isPhone() && upright) ? "flex" : "none";
+    }
+    window.addEventListener("resize", updateRotateHint);
+    window.addEventListener("orientationchange", function () { setTimeout(updateRotateHint, 300); });
     function updateFullscreenButton() {
       fullscreenButton.style.display = (started && canFullscreen() && !isFullscreen()) ? "block" : "none";
     }
@@ -181,7 +205,7 @@
 
     playButton.addEventListener("click", function () {
       if (started || !unity) return;
-      started = true;
+      started = true; updateRotateHint();
       goFullscreen();
       startScreen.classList.add("hidden");
       canvas.focus();
@@ -200,6 +224,9 @@
       productName: "CharliesGame",
       productVersion: "0.1.0",
       showBanner: unityShowBanner,
+      // an opaque canvas: see-through things in the game (the patio roof, the glowing mission rings) must not
+      // punch holes through to the page behind it
+      webglContextAttributes: { alpha: false, premultipliedAlpha: false },
     };
 
     var script = document.createElement("script");
