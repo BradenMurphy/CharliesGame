@@ -1,133 +1,226 @@
 <!DOCTYPE html>
-<html lang="en-us">
-  <head>
-    <meta charset="utf-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Unity Web Player | CharliesGame</title>
-    <link rel="shortcut icon" href="TemplateData/favicon.ico">
-    <link rel="stylesheet" href="TemplateData/style.css">
-  </head>
-  <body>
-    <div id="unity-container" class="unity-desktop">
-      <canvas id="unity-canvas" width=960 height=600 tabindex="-1"></canvas>
-      <div id="unity-loading-bar">
-        <div id="unity-logo"></div>
-        <div id="unity-progress-bar-empty">
-          <div id="unity-progress-bar-full"></div>
-        </div>
-      </div>
-      <div id="unity-warning"> </div>
-      <div id="unity-footer">
-        <div id="unity-logo-title-footer"></div>
-        <div id="unity-fullscreen-button"></div>
-        <div id="unity-build-title">CharliesGame</div>
-      </div>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#b9cdb0">
+  <title>The Adventures of Charlie &amp; Squirrel</title>
+  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
+  <!--
+    Charlie's web page (Unity WebGL template, used by Charlie > Build for Web).
+    1. Downloads and loads the game behind this screen, with a progress bar.
+    2. When it's ready, shows a Play button.
+    3. Play: goes full screen and tells the game to start (WebStartGate.cs keeps it frozen until then).
+  -->
+  <style>
+    :root {
+      --sage-top: #d5e2cc;
+      --sage-bottom: #a9c09f;
+      --cream: #fbf4e2;
+      --brown: #4f3d22;
+      --brown-soft: #7a6544;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: var(--sage-bottom);
+      font-family: "Fredoka", "Trebuchet MS", "Segoe UI", sans-serif;
+      color: var(--brown);
+    }
+    .game-canvas {
+      position: fixed; inset: 0;
+      width: 100vw; height: 100vh;
+      display: block; background: #000;
+    }
+
+    /* the start screen, on top of the game */
+    .start-screen {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: clamp(16px, 3vh, 32px);
+      padding: 24px 16px;
+      background:
+        radial-gradient(ellipse at 50% 38%, rgba(255, 252, 240, 0.55), rgba(255, 252, 240, 0) 60%),
+        linear-gradient(180deg, var(--sage-top), var(--sage-bottom));
+      transition: opacity 0.6s ease;
+    }
+    .start-screen.hidden { opacity: 0; pointer-events: none; }
+    .logo {
+      width: min(560px, 82vw);
+      max-height: 58vh;
+      object-fit: contain;
+      filter: drop-shadow(0 6px 14px rgba(79, 61, 34, 0.18));
+      animation: float 6s ease-in-out infinite;
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .loading { width: min(360px, 80vw); text-align: center; }
+    .loading-label { font-size: 18px; margin-bottom: 10px; color: var(--brown-soft); }
+    .bar {
+      height: 14px; border-radius: 999px; overflow: hidden;
+      background: rgba(251, 244, 226, 0.7);
+      box-shadow: inset 0 1px 3px rgba(79, 61, 34, 0.2);
+    }
+    .bar-fill {
+      height: 100%; width: 0%;
+      border-radius: 999px;
+      background: var(--brown-soft);
+      transition: width 0.3s ease;
+    }
+
+    .play-button {
+      display: none;
+      font: 600 clamp(24px, 4vh, 34px) "Fredoka", "Trebuchet MS", sans-serif;
+      color: var(--brown);
+      background: var(--cream);
+      border: 4px solid var(--brown);
+      border-radius: 999px;
+      padding: 14px 56px;
+      cursor: pointer;
+      box-shadow: 0 6px 0 var(--brown), 0 12px 24px rgba(79, 61, 34, 0.25);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+    .play-button:hover { transform: translateY(-2px); box-shadow: 0 8px 0 var(--brown), 0 14px 28px rgba(79, 61, 34, 0.3); }
+    .play-button:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--brown), 0 6px 12px rgba(79, 61, 34, 0.25); }
+    @keyframes pulse {
+      0%, 100% { scale: 1; }
+      50% { scale: 1.04; }
+    }
+    .hint { font-size: 15px; color: var(--brown-soft); text-align: center; min-height: 1.2em; }
+    .error {
+      display: none; max-width: 520px; text-align: center;
+      background: var(--cream); border: 2px solid var(--brown); border-radius: 14px; padding: 14px 18px;
+    }
+
+    /* little button to go back to full screen after pressing Esc */
+    .fullscreen-button {
+      position: fixed; top: 12px; right: 12px; z-index: 5;
+      display: none;
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 2px solid var(--brown); background: rgba(251, 244, 226, 0.85);
+      color: var(--brown); font-size: 22px; line-height: 1; cursor: pointer;
+      opacity: 0.7;
+    }
+    .fullscreen-button:hover { opacity: 1; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .logo, .play-button { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas class="game-canvas" id="unity-canvas" tabindex="-1"></canvas>
+
+  <div class="start-screen" id="start-screen">
+    <img class="logo" src="logo.png" alt="The Adventures of Charlie &amp; Squirrel">
+    <div class="loading" id="loading">
+      <div class="loading-label" id="loading-label">Getting the game ready&hellip;</div>
+      <div class="bar"><div class="bar-fill" id="bar-fill"></div></div>
     </div>
-    <script>
-      var canvas = document.querySelector("#unity-canvas");
+    <button class="play-button" id="play-button" type="button">&#9654; Play</button>
+    <div class="hint" id="hint">The first time takes a little while.</div>
+    <div class="error" id="error"></div>
+  </div>
 
-      // Shows a temporary message banner/ribbon for a few seconds, or
-      // a permanent error message on top of the canvas if type=='error'.
-      // If type=='warning', a yellow highlight color is used.
-      // Modify or remove this function to customize the visually presented
-      // way that non-critical warnings and error messages are presented to the
-      // user.
-      function unityShowBanner(msg, type) {
-        var warningBanner = document.querySelector("#unity-warning");
-        function updateBannerVisibility() {
-          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
-        }
-        var div = document.createElement('div');
-        div.innerHTML = msg;
-        warningBanner.appendChild(div);
-        if (type == 'error') div.style = 'background: red; padding: 10px;';
-        else {
-          if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
-          setTimeout(function() {
-            warningBanner.removeChild(div);
-            updateBannerVisibility();
-          }, 5000);
-        }
-        updateBannerVisibility();
-      }
+  <button class="fullscreen-button" id="fullscreen-button" type="button" title="Full screen">&#x26F6;</button>
 
-      var buildUrl = "Build";
-      var loaderUrl = buildUrl + "/web.loader.js";
-      var config = {
-        arguments: [],
-        dataUrl: buildUrl + "/web.data",
-        frameworkUrl: buildUrl + "/web.framework.js",
-        codeUrl: buildUrl + "/web.wasm",
-        streamingAssetsUrl: "StreamingAssets",
-        companyName: "DefaultCompany",
-        productName: "CharliesGame",
-        productVersion: "0.1.0",
-        showBanner: unityShowBanner,
-        // errorHandler: function(err, url, line) {
-        //    alert("error " + err + " occurred at line " + line);
-        //    // Return 'true' if you handled this error and don't want Unity
-        //    // to process it further, 'false' otherwise.
-        //    return true;
-        // },
-      };
+  <script>
+    var canvas = document.getElementById("unity-canvas");
+    var startScreen = document.getElementById("start-screen");
+    var loading = document.getElementById("loading");
+    var loadingLabel = document.getElementById("loading-label");
+    var barFill = document.getElementById("bar-fill");
+    var playButton = document.getElementById("play-button");
+    var hint = document.getElementById("hint");
+    var errorBox = document.getElementById("error");
+    var fullscreenButton = document.getElementById("fullscreen-button");
+    var unity = null;
+    var started = false;
 
-      // By default, Unity keeps WebGL canvas render target size matched with
-      // the DOM size of the canvas element (scaled by window.devicePixelRatio)
-      // Set this to false if you want to decouple this synchronization from
-      // happening inside the engine, and you would instead like to size up
-      // the canvas DOM size and WebGL render target sizes yourself.
-      // config.matchWebGLToCanvasSize = false;
+    function showError(msg) {
+      loading.style.display = "none";
+      playButton.style.display = "none";
+      hint.textContent = "";
+      errorBox.style.display = "block";
+      errorBox.textContent = "Oh no, the game couldn't start: " + msg;
+    }
 
-      // If you would like all file writes inside Unity Application.persistentDataPath
-      // directory to automatically persist so that the contents are remembered when
-      // the user revisits the site the next time, uncomment the following line:
-      // config.autoSyncPersistentDataPath = true;
-      // This autosyncing is currently not the default behavior to avoid regressing
-      // existing user projects that might rely on the earlier manual
-      // JS_FileSystem_Sync() behavior, but in future Unity version, this will be
-      // expected to change.
+    // Unity's own messages (warnings fade, errors stay)
+    function unityShowBanner(msg, type) {
+      if (type == "error") showError(msg);
+      else console.warn(msg);
+    }
 
-      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-        // Mobile device style: fill the whole browser client area with the game canvas:
+    function canFullscreen() {
+      var el = document.documentElement;
+      return !!(el.requestFullscreen || el.webkitRequestFullscreen);
+    }
+    function isFullscreen() {
+      return !!(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+    function goFullscreen() {
+      var el = document.documentElement;
+      try {
+        var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) { }
+    }
+    function updateFullscreenButton() {
+      fullscreenButton.style.display = (started && canFullscreen() && !isFullscreen()) ? "block" : "none";
+    }
+    document.addEventListener("fullscreenchange", updateFullscreenButton);
+    document.addEventListener("webkitfullscreenchange", updateFullscreenButton);
+    fullscreenButton.addEventListener("click", function () { goFullscreen(); canvas.focus(); });
 
-        var meta = document.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
-        document.getElementsByTagName('head')[0].appendChild(meta);
-        document.querySelector("#unity-container").className = "unity-mobile";
-        canvas.className = "unity-mobile";
+    playButton.addEventListener("click", function () {
+      if (started || !unity) return;
+      started = true;
+      goFullscreen();
+      startScreen.classList.add("hidden");
+      canvas.focus();
+      try { unity.SendMessage("WebStartGate", "Begin"); } catch (e) { console.warn(e); }
+      setTimeout(function () { startScreen.style.display = "none"; updateFullscreenButton(); }, 700);
+    });
 
-        // To lower canvas resolution on mobile devices to gain some
-        // performance, uncomment the following line:
-        // config.devicePixelRatio = 1;
+    var buildUrl = "Build";
+    var config = {
+      arguments: [],
+      dataUrl: buildUrl + "/web.data",
+      frameworkUrl: buildUrl + "/web.framework.js",
+      codeUrl: buildUrl + "/web.wasm",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "DefaultCompany",
+      productName: "CharliesGame",
+      productVersion: "0.1.0",
+      showBanner: unityShowBanner,
+    };
 
-
-      } else {
-        // Desktop style: Render the game canvas in a window that can be maximized to fullscreen:
-        canvas.style.width = "960px";
-        canvas.style.height = "600px";
-      }
-
-      document.querySelector("#unity-loading-bar").style.display = "block";
-
-      var script = document.createElement("script");
-      script.src = loaderUrl;
-      script.onload = () => {
-        createUnityInstance(canvas, config, (progress) => {
-          document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
-              }).then((unityInstance) => {
-                document.querySelector("#unity-loading-bar").style.display = "none";
-                document.querySelector("#unity-fullscreen-button").onclick = () => {
-                  unityInstance.SetFullscreen(1);
-                };
-
-              }).catch((message) => {
-                alert(message);
-              });
-            };
-
-      document.body.appendChild(script);
-
-    </script>
-  </body>
+    var script = document.createElement("script");
+    script.src = buildUrl + "/web.loader.js";
+    script.onload = function () {
+      createUnityInstance(canvas, config, function (progress) {
+        var pct = Math.round(progress * 100);
+        barFill.style.width = pct + "%";
+        loadingLabel.textContent = progress < 0.9 ? "Downloading the game… " + pct + "%" : "Almost ready…";
+      }).then(function (instance) {
+        unity = instance;
+        loading.style.display = "none";
+        playButton.style.display = "inline-block";
+        hint.textContent = canFullscreen() ? "The game opens full screen. Press Esc to leave full screen." : "";
+        playButton.focus();
+      }).catch(function (message) {
+        showError(String(message));
+      });
+    };
+    script.onerror = function () { showError("the game files didn't download. Check your internet and refresh the page."); };
+    document.body.appendChild(script);
+  </script>
+</body>
 </html>
